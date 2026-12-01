@@ -86,6 +86,43 @@ Plain 1 ÷ cycle would mostly shrink toward 0 as p grows, because typical cycles
 
 Hovering a dot shows its cycle length, and clicking it jumps the slider to that prime. Cycle lengths are computed exactly, by factoring p − 1 and dividing out each prime factor q while `a^((p−1)/q) ≡ 1`. Every prime up to 105,000 is covered, in well under a second. The chart only appears for `a^x`. A polynomial f always has f(x + p) ≡ f(x), so its cycle is p for every prime and there is nothing to compare.
 
+### The levels in the cycle chart
+
+The rows of dots in the cycle chart are the whole numbers k = (p − 1) ÷ ord_p(2) = 1, 2, 3, …. Number theory calls k the **index** of 2 mod p. On the log scale the rows crowd together as they rise: 1 through 4 are clearly separate, and above about 10 they blur into a cloud.
+
+**Each level holds a fixed share of the primes, all the way out.** Measured over every odd prime below 10 million (about 665,000 primes) with [`research/cycle_levels.py`](research/cycle_levels.py):
+
+| level k | p < 10⁴ | 10⁴ – 10⁵ | 10⁵ – 10⁶ | 10⁶ – 10⁷ | predicted |
+|---|---|---|---|---|---|
+| 1 | 38.3% | 37.5% | 37.4% | 37.4% | 37.40% |
+| 2 | 28.3% | 28.4% | 28.1% | 28.1% | 28.05% |
+| 3 | 7.2% | 6.6% | 6.7% | 6.6% | 6.65% |
+| 4 | 5.1% | 4.8% | 4.6% | 4.7% | 4.67% |
+| 5 | 2.0% | 1.7% | 1.9% | 1.9% | 1.89% |
+| 6 | 5.1% | 5.0% | 5.0% | 5.0% | 4.99% |
+| 7 | 1.0% | 0.9% | 0.9% | 0.9% | 0.89% |
+| 8 | 3.3% | 3.7% | 3.5% | 3.5% | 3.51% |
+
+Only the first range wobbles, because it has just 1,228 primes. Level 1 is Artin's constant from section 4 (2 is a primitive root).
+
+The "predicted" column comes from extending Hooley's argument for Artin's conjecture from index 1 to every index. Like Hooley's result, it is conditional on the Generalized Riemann Hypothesis:
+
+share(level = k) = Σₙ μ(n) / [ℚ(ζₘ, 2^(1/m)) : ℚ], with m = k·n.
+
+Here μ is the Möbius function. The field degree is m·φ(m), halved when 8 divides m, because √2 already lies in ℚ(ζ₈). For every level from 1 to 12, the prediction matches the measurement to about three decimal places.
+
+**Why the levels are uneven.** For the level to be a multiple of k, two things must happen:
+- p ≡ 1 (mod k), which holds for about 1 in φ(k) primes
+- 2 is a k-th power mod p, which holds for about 1 in k of those primes
+
+So the chance is roughly 1/(k·φ(k)). That explains why level 6 (5.0%) beats level 5 (1.9%): φ(6) = 2 but φ(5) = 4. It is also why level 8 (3.5%) beats level 7 (0.9%).
+
+**Two exact rules.** All 665,000 primes obey both:
+- **The level is even exactly when p ≡ 1 or 7 (mod 8).** This is the classical fact that 2 is a square mod p exactly for those primes. So primes split 50/50 between even and odd levels, decided by p mod 8 alone.
+- **A level divisible by 3 occurs only when p ≡ 1 (mod 3).** The cycle length always divides p − 1, so if 3 divides the level, it divides p − 1.
+
+None of this is new: densities of the index are classical number theory. The chart makes the whole distribution visible at once.
+
 ### Details inside each copy
 
 - Each copy begins with the literal powers 1, 2, 4, 8, ... until they pass p.
@@ -193,6 +230,7 @@ Rough summary: the spread is about 0.65 × (the fraction of frequencies the stru
 | `README.md` | This write-up |
 | `docs/patterns.png` | Figure at the top of this README |
 | `research/fourier_spread.py` | Fourier prototype from section 9. Regenerates the two figures in `research/` |
+| `research/cycle_levels.py` | Level shares of the cycle chart (section 4) vs the GRH prediction, and the mod 8 / mod 3 rules |
 | `.nojekyll` | Tells GitHub Pages to serve the files as-is |
 
 The site is deployed by GitHub Pages from the `main` branch root. Pushing to `main` updates [yclen.github.io/mod-prime](https://yclen.github.io/mod-prime/) within a minute or two.
