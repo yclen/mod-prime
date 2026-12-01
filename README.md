@@ -14,6 +14,8 @@ You type the function (`x^2`, `2^x`, `x^x`, `3x^3 + 1`, `e^x`, ...), and a slide
 
 The plots range from orderly to noisy, and which one you get depends on p in a way that is not obvious at first. This README explains the math behind what you see (sections 1 to 8). Section 9 covers ongoing work on measuring how patterned a plot is with Fourier transforms.
 
+**New here? Start with [REPORT.md](REPORT.md),** a plain-language field guide to the patterns: what you see, why it is surprising, and where it comes from.
+
 ---
 
 ## 1. The operation
@@ -228,6 +230,8 @@ Rough summary: the spread is about 0.65 × (the fraction of frequencies the stru
 |---|---|
 | `index.html` | The whole web app: HTML, CSS and JavaScript in one file. Edit it directly. |
 | `README.md` | This write-up |
+| `REPORT.md` | Qualitative field guide to the patterns, for intuition |
+| `docs/report/` | Figures used in `REPORT.md` |
 | `docs/patterns.png` | Figure at the top of this README |
 | `research/fourier_spread.py` | Fourier prototype from section 9. Regenerates the two figures in `research/` |
 | `research/cycle_levels.py` | Level shares of the cycle chart (section 4) vs the GRH prediction, and the mod 8 / mod 3 rules |
