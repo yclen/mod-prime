@@ -12,7 +12,7 @@ You type the function (`x^2`, `2^x`, `x^x`, `3x^3 + 1`, `e^x`, ...), and a slide
 
 ![Six example plots: 2^x mod 101 looks random, 2^x mod 127, 257 and 683 repeat with short cycles, x^2 mod 101 and x^2 mod 1009 are mirror-symmetric](docs/patterns.png)
 
-The plots range from orderly to noisy, and which one you get depends on p in a way that is not obvious at first. This README explains the math behind what you see.
+The plots range from orderly to noisy, and which one you get depends on p in a way that is not obvious at first. This README explains the math behind what you see (sections 1 to 8). Section 9 covers ongoing work on measuring how patterned a plot is with Fourier transforms.
 
 ---
 
@@ -123,9 +123,69 @@ Most of the ingredients here are classical number theory: multiplicative order, 
 - What do composite exponents and towers like `x^x` or `2^(2^x)` look like? The self-power map `x^x mod p` has its own literature.
 - Which fractions a/b of p produce the most visible moiré curves for `x^3`, `x^4`, and general polynomials?
 
+## 9. Fourier analysis: measuring "patternicity" (in progress)
+
+Some plots look orderly and others look like noise. The goal of this section is to turn that impression into a number, so that orderly primes can be found automatically.
+
+Script: [`research/fourier_spread.py`](research/fourier_spread.py). Requires numpy and matplotlib.
+
+### Method
+
+1. For a prime p, take `y_x = f(x) mod p` for x = 0 to p − 2. That is p − 1 points, chosen because every cycle length of `a^x` divides p − 1, so cycles fit the window exactly and the spectrum has no leakage.
+2. Subtract the mean and compute the power spectrum with an FFT. Plot it against **frequency** (cycles per step). A pattern that repeats every T steps gives a comb of evenly spaced spikes at 1/T, 2/T, 3/T, …, and the period is 1 / (first spike).
+3. Summarize the spectrum with one number, the **spread**: `exp(spectral entropy) / number of frequency bins`. This is roughly the share of frequencies that carry the power.
+   - A perfect repeat puts all the power in a few spikes: spread near 0.
+   - White noise spreads it everywhere: spread about 0.65. It is not 1, because noise spectra are bumpy.
+
+![Five sequences and their power spectra](research/fourier_examples.png)
+
+| Sequence | Spread |
+|---|---|
+| 2^x mod 683 (cycle 22) | 0.004 |
+| 2^x mod 97 (cycle 48, two copies) | 0.111 |
+| 2^x mod 101 (2 is a primitive root, looks chaotic) | 0.325 |
+| x^2 mod 1009 | 0.500 |
+| random integers 0 to 1008 | 0.661 |
+
+### Findings so far (all primes 11 to 4,000)
+
+![Spread vs p for 2^x, its cycle length, and x^2 vs random noise](research/fourier_landscape.png)
+
+1. **For 2^x, spread tracks the cycle length.** log(spread) and log(ord_p(2) / (p − 1)) have correlation 0.94. The pattern primes from section 4 (683, 1103, 2089, 2731, …) fall to the bottom without being told the rule. The lowest spreads are 2731 (cycle 26), 2113 (44), 2089 (29) and 683 (22).
+2. **"Chaotic" 2^x is not noise.** When 2 is a primitive root, the spread sits at a floor of about 0.31, half of white noise. Cause: when the cycle length L is even, `y(x + L/2) = p − y(x)`. That forces the power at every even frequency index to be exactly zero (measured: below 10^−30), so only half the spectrum is used.
+3. **The spread falls into bands set by the cycle length L.** Mean spread is 0.310 when L = p − 1 (212 primes). When L = (p − 1)/2, it is 0.308 if L is odd (104 primes) but 0.128 if L is even (55 primes), because the mirror rule removes another half. Smaller L gives proportionally smaller spread: 0.081 at L = (p − 1)/3 and 0.061 at L = (p − 1)/4.
+4. **x^2 has hidden structure but no special primes.** Its spread stays in a band around 0.50 for every p (range 0.31 to 0.63, the low values only at small p), clearly below noise at 0.65. Nothing individual stands out, which matches section 5: the symmetry and the curves at p/2, p/4 are present for every prime.
+
+Rough summary: the spread is about 0.65 × (the fraction of frequencies the structure allows). For exponentials that fraction is set by the cycle length and the mirror rule.
+
+### Simpler alternatives
+
+- For exponentials, the exact "Repeats every" check on the page gives the cycle length directly. Fourier adds value for partial patterns, like 97's two copies, and for hidden structure with no exact repeat, like x^2 and the mirror rule.
+- Autocorrelation, comparing a sequence with a shifted copy of itself, would show the same information as peaks at lags instead of frequencies.
+
+### Next steps
+
+- Add to the web page:
+  - a **spectrum panel**: power vs frequency for the current p, with the period shown when hovering a spike
+  - a **landscape chart**: spread vs prime for the current function, where clicking a point jumps the slider to that prime
+- Run the scan for 3^x, x^3, x^x and 2^(2^x). Check whether x^3 separates primes by p mod 3.
+- Try the number-theory version of the Fourier transform, the exponential sum `Σ e^(2πi·k·f(x)/p)`. That is the transform Weil's bound is about, and it may be a more natural fit than an FFT of the remainders.
+
+## Repository layout
+
+| Path | What it is |
+|---|---|
+| `index.html` | The whole web app: HTML, CSS and JavaScript in one file. Edit it directly. |
+| `README.md` | This write-up |
+| `docs/patterns.png` | Figure at the top of this README |
+| `research/fourier_spread.py` | Fourier prototype from section 9. Regenerates the two figures in `research/` |
+| `.nojekyll` | Tells GitHub Pages to serve the files as-is |
+
+The site is deployed by GitHub Pages from the `main` branch root. Pushing to `main` updates [yclen.github.io/mod-prime](https://yclen.github.io/mod-prime/) within a minute or two.
+
 ## Run it locally
 
-The site is a single file, `index.html`, with no build step and no dependencies beyond Google Fonts. Open it in a browser, or serve the folder:
+The site has no build step and no dependencies beyond Google Fonts. Open `index.html` in a browser, or serve the folder:
 
 ```
 python -m http.server
