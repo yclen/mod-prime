@@ -886,8 +886,8 @@ img { max-width: 100%; }
     const yMax = Math.max(1, d.p - 1);
     const xMaxV = Math.max(1, d.N - 1);
     ctx.font = `11px ${c.mono}`;
-    const L = Math.max(34, ctx.measureText(yMax.toLocaleString()).width + 16);
-    const R = 14, T = 10, B = 30;
+    const L = Math.max(34, ctx.measureText(yMax.toLocaleString()).width + 16) + 22;
+    const R = 14, T = 10, B = 50;
     const pw = W - L - R, ph = H - T - B;
     const inset = 6;
     const sx = (x) => L + (x / xMaxV) * pw;
@@ -917,6 +917,19 @@ img { max-width: 100%; }
     }
     ctx.strokeStyle = c.line;
     ctx.beginPath(); ctx.moveTo(L, T + ph + 0.5); ctx.lineTo(L + pw, T + ph + 0.5); ctx.stroke();
+
+    // Axis titles
+    ctx.fillStyle = c.fg;
+    ctx.font = `600 13px ${c.mono}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillText("x", L + pw / 2, H - 4);
+    ctx.save();
+    ctx.translate(12, T + ph / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.textBaseline = "middle";
+    ctx.fillText(`f(x) mod ${d.p.toLocaleString()}`, 0, 0);
+    ctx.restore();
 
     // Smooth curve between integers (breaks at each wrap so no vertical lines are drawn)
     if (d.curve) {
