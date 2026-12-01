@@ -1,0 +1,1060 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Mod Prime: plot any function f(x) mod p and step through the primes with a slider.">
+<title>Mod Prime</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: a single-column workbench. Controls panel on top, full-width plot, stats strip under it. */
+:root {
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --fg: #151821;
+  --muted: #5a6273;
+  --line: #d9dee7;
+  --grid: #eaeef4;
+  --accent: #2353d1;
+  --accent-soft: rgba(35, 83, 209, 0.10);
+  --accent-ink: #ffffff;
+  --faint-point: #b1b8c5;
+  --error: #b3232c;
+  --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d1015;
+    --surface: #151a21;
+    --fg: #e4e8ef;
+    --muted: #96a0b2;
+    --line: #29303b;
+    --grid: #1e242d;
+    --accent: #7ea4ff;
+    --accent-soft: rgba(126, 164, 255, 0.14);
+    --accent-ink: #0d1015;
+    --faint-point: #4a5361;
+    --error: #ff7f86;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d1015;
+  --surface: #151a21;
+  --fg: #e4e8ef;
+  --muted: #96a0b2;
+  --line: #29303b;
+  --grid: #1e242d;
+  --accent: #7ea4ff;
+  --accent-soft: rgba(126, 164, 255, 0.14);
+  --accent-ink: #0d1015;
+  --faint-point: #4a5361;
+  --error: #ff7f86;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.page {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding-block: 28px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid;
+  gap: 18px;
+}
+header h1 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.75rem;
+  letter-spacing: -0.01em;
+  margin: 0;
+  text-wrap: balance;
+}
+header h1 .mod { color: var(--accent); }
+header p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  max-width: 62ch;
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 18px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 18px 28px;
+}
+@media (max-width: 760px) {
+  .panel { grid-template-columns: minmax(0, 1fr); }
+}
+.field { display: grid; gap: 8px; min-width: 0; align-content: start; }
+.label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mode-pill {
+  font-family: var(--font-mono);
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 400;
+  font-size: 0.72rem;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.mode-pill.exact { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+
+.fn-row {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  overflow: hidden;
+}
+.fn-row:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.fn-prefix {
+  font-family: var(--font-mono);
+  color: var(--muted);
+  padding: 0 4px 0 12px;
+  white-space: nowrap;
+}
+#fn {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  padding: 10px 12px 10px 4px;
+  outline: none;
+}
+.error { color: var(--error); font-size: 0.85rem; min-height: 1.3em; margin: 0; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--fg);
+  border-radius: 6px;
+  padding: 3px 9px;
+  cursor: pointer;
+}
+.chip:hover { border-color: var(--accent); color: var(--accent); }
+.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+.prime-readout {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.prime-readout .p {
+  font-family: var(--font-mono);
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.prime-readout .idx { color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.slider-row { display: flex; align-items: center; gap: 8px; }
+#primeSlider { flex: 1; min-width: 0; accent-color: var(--accent); }
+.btn {
+  font: inherit;
+  font-size: 0.85rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--fg);
+  border-radius: 6px;
+  padding: 5px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn:hover { border-color: var(--accent); }
+.btn.square { width: 32px; padding: 5px 0; font-family: var(--font-mono); }
+.btn.play { min-width: 64px; }
+.btn.play[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+
+.window-opts { display: grid; gap: 8px; }
+.radio {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  cursor: pointer;
+}
+.radio input[type="radio"], .radio input[type="checkbox"] { accent-color: var(--accent); margin: 0; }
+#xMax {
+  width: 90px;
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  padding: 3px 8px;
+}
+#xMax:disabled { opacity: 0.5; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+figure.chart {
+  margin: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px 12px 8px;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.chart-title {
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  padding: 0 6px;
+  margin: 0;
+}
+.plot-wrap { position: relative; }
+#plot {
+  display: block;
+  width: 100%;
+  height: clamp(300px, 52vw, 540px);
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+.tip {
+  position: absolute;
+  pointer-events: none;
+  background: var(--fg);
+  color: var(--bg);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  padding: 6px 9px;
+  border-radius: 6px;
+  white-space: nowrap;
+  transform: translate(-50%, calc(-100% - 12px));
+}
+.legend-note {
+  color: var(--muted);
+  font-size: 0.82rem;
+  padding: 0 6px 6px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.legend-note[hidden] { display: none; }
+.legend-note .dot {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--faint-point);
+  flex: none;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 16px;
+}
+@media (max-width: 860px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .stats { grid-template-columns: minmax(0, 1fr); } }
+.stat {
+  border-top: 2px solid var(--line);
+  padding-top: 8px;
+  min-width: 0;
+}
+.stat .k {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  font-weight: 600;
+}
+.stat .v {
+  font-family: var(--font-mono);
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+.stat .sub { color: var(--muted); font-size: 0.85rem; }
+
+.help {
+  color: var(--muted);
+  font-size: 0.85rem;
+  max-width: 75ch;
+  margin: 0;
+}
+.help code { font-family: var(--font-mono); color: var(--fg); font-size: 0.82rem; }
+.help a { color: var(--accent); }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+<style>
+html, body { margin: 0; }
+:root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+img { max-width: 100%; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>Mod <span class="mod">Prime</span></h1>
+    <p>Plot f(x) mod p. Type a function, then step through the primes; x always runs from 0 to p. Formulas made of whole numbers are computed exactly, however large f(x) gets.</p>
+  </header>
+
+  <section class="panel" aria-label="Controls">
+    <div class="field">
+      <div class="label">
+        <label for="fn">Function</label>
+        <span class="mode-pill" id="modePill">exact</span>
+      </div>
+      <div class="fn-row">
+        <span class="fn-prefix">f(x) =</span>
+        <input id="fn" type="text" value="x^2" spellcheck="false" autocomplete="off" autocapitalize="off">
+      </div>
+      <p class="error" id="fnError" role="status"></p>
+      <div class="chips" id="presets" aria-label="Example functions"></div>
+    </div>
+
+    <div class="field">
+      <div class="label"><label for="primeSlider">Prime</label></div>
+      <div class="prime-readout">
+        <span class="p" id="pReadout">p = 13</span>
+        <span class="idx" id="idxReadout">prime index 5</span>
+      </div>
+      <div class="slider-row">
+        <button class="btn square" id="prevP" type="button" aria-label="Previous prime">&minus;</button>
+        <input id="primeSlider" type="range" min="0" max="100" step="1" value="5">
+        <button class="btn square" id="nextP" type="button" aria-label="Next prime">+</button>
+        <button class="btn play" id="play" type="button" aria-pressed="false">Play</button>
+      </div>
+
+      <div class="window-opts">
+        <label class="radio">
+          <input type="checkbox" id="connect" checked>
+          Connect the dots
+        </label>
+        <label class="radio">
+          <input type="checkbox" id="smooth">
+          Smooth curve between whole numbers
+        </label>
+      </div>
+    </div>
+  </section>
+
+  <figure class="chart">
+    <p class="chart-title" id="chartTitle">x^2 mod 13</p>
+    <div class="plot-wrap">
+      <canvas id="plot" aria-label="Plot of f(x) mod p"></canvas>
+      <div class="tip" id="tip" hidden></div>
+    </div>
+    <p class="legend-note" id="floatNote" hidden>
+      <span class="dot"></span>
+      Gray points: |f(x)| is above 2^53, where floating point can no longer hold f(x) exactly, so the remainder there is rounding noise.
+    </p>
+    <p class="legend-note" id="smoothNote" hidden>
+      The smooth curve stops where f(x) wraps around p faster than it can be drawn between neighboring whole numbers.
+    </p>
+  </figure>
+
+  <section class="stats" aria-label="Summary">
+    <div class="stat">
+      <div class="k">Values hit</div>
+      <div class="v" id="statHit">7 of 13</div>
+      <div class="sub" id="statHitSub">distinct remainders in this window</div>
+    </div>
+    <div class="stat">
+      <div class="k">Plain f(x) until</div>
+      <div class="v" id="statClean">x = 3</div>
+      <div class="sub" id="statCleanSub">first wrap past p</div>
+    </div>
+    <div class="stat">
+      <div class="k">Repeats every</div>
+      <div class="v" id="statRepeat">&mdash;</div>
+      <div class="sub" id="statRepeatSub">no repeat inside 0 to p</div>
+    </div>
+    <div class="stat">
+      <div class="k">Points</div>
+      <div class="v" id="statPoints">14</div>
+      <div class="sub" id="statPointsSub">x = 0 to 13</div>
+    </div>
+  </section>
+
+  <p class="help">
+    Write <code>x</code>, numbers, <code>+ - * / ^</code> (or <code>**</code>), and parentheses. <code>2x</code> means 2&middot;x.
+    Also available: <code>e</code>, <code>pi</code>, <code>sin cos tan exp ln sqrt abs floor</code>.
+    A formula that uses only whole numbers with <code>+ - * ^</code> is computed with exact modular arithmetic, reducing mod p at every step.
+    Anything else uses floating point, which is only exact while |f(x)| stays below 2^53.
+  </p>
+  <p class="help">
+    Source code and a write-up of the math: <a href="https://github.com/yclen/mod-prime">github.com/yclen/mod-prime</a>
+  </p>
+</div>
+
+<script>
+(() => {
+  // ------------------------------------------------------------ primes ---
+  const PRIME_LIMIT = 105000;
+  const PRIMES = (() => {
+    const sieve = new Uint8Array(PRIME_LIMIT + 1);
+    const out = [];
+    for (let i = 2; i <= PRIME_LIMIT; i++) {
+      if (!sieve[i]) {
+        out.push(i);
+        for (let j = i * i; j <= PRIME_LIMIT; j += i) sieve[j] = 1;
+      }
+    }
+    return out;
+  })();
+
+  // ------------------------------------------------------------ parser ---
+  const FUNCS = {
+    sin: Math.sin, cos: Math.cos, tan: Math.tan, exp: Math.exp,
+    ln: Math.log, log: Math.log, sqrt: Math.sqrt, abs: Math.abs, floor: Math.floor,
+  };
+  const CONSTS = { e: Math.E, pi: Math.PI };
+
+  function tokenize(s) {
+    const toks = [];
+    let i = 0;
+    while (i < s.length) {
+      const c = s[i];
+      if (/\s/.test(c)) { i++; continue; }
+      if (c === "*" && s[i + 1] === "*") { toks.push({ k: "op", v: "^" }); i += 2; continue; }
+      if (/[0-9.]/.test(c)) {
+        let j = i;
+        while (j < s.length && /[0-9.]/.test(s[j])) j++;
+        const t = s.slice(i, j);
+        if (!/^(\d+(\.\d*)?|\.\d+)$/.test(t)) throw new Error(`"${t}" isn't a number I can read.`);
+        toks.push({ k: "num", v: t });
+        i = j; continue;
+      }
+      if (/[a-zA-Z]/.test(c)) {
+        let j = i;
+        while (j < s.length && /[a-zA-Z]/.test(s[j])) j++;
+        toks.push({ k: "id", v: s.slice(i, j).toLowerCase() });
+        i = j; continue;
+      }
+      if ("+-*/^()".includes(c)) { toks.push({ k: "op", v: c }); i++; continue; }
+      if (c === "×" || c === "·") { toks.push({ k: "op", v: "*" }); i++; continue; }
+      if (c === "−") { toks.push({ k: "op", v: "-" }); i++; continue; }
+      throw new Error(`Unexpected character "${c}".`);
+    }
+    return toks;
+  }
+
+  function parse(src) {
+    const toks = tokenize(src);
+    if (!toks.length) throw new Error("Type a function of x, for example x^2.");
+    let pos = 0;
+    const peek = () => toks[pos];
+    const next = () => toks[pos++];
+    const isOp = (t, v) => !!t && t.k === "op" && t.v === v;
+    const startsAtom = (t) => !!t && (t.k === "num" || t.k === "id" || isOp(t, "("));
+
+    function expr() {
+      let n = term();
+      while (isOp(peek(), "+") || isOp(peek(), "-")) {
+        const op = next().v;
+        n = { t: "bin", op, a: n, b: term() };
+      }
+      return n;
+    }
+    function term() {
+      let n = unary();
+      for (;;) {
+        const t = peek();
+        if (isOp(t, "*") || isOp(t, "/")) { next(); n = { t: "bin", op: t.v, a: n, b: unary() }; }
+        else if (startsAtom(t)) { n = { t: "bin", op: "*", a: n, b: power() }; }
+        else break;
+      }
+      return n;
+    }
+    function unary() {
+      if (isOp(peek(), "-")) { next(); return { t: "neg", a: unary() }; }
+      if (isOp(peek(), "+")) { next(); return unary(); }
+      return power();
+    }
+    function power() {
+      const base = atom();
+      if (isOp(peek(), "^")) { next(); return { t: "bin", op: "^", a: base, b: unary() }; }
+      return base;
+    }
+    function atom() {
+      const t = next();
+      if (!t) throw new Error("The formula ends too early.");
+      if (t.k === "num") return { t: "num", v: t.v, cache: new Map() };
+      if (isOp(t, "(")) {
+        const n = expr();
+        if (!isOp(next(), ")")) throw new Error("A closing parenthesis is missing.");
+        return n;
+      }
+      if (t.k === "id") {
+        if (t.v === "x") return { t: "x" };
+        if (t.v in CONSTS) return { t: "const", v: t.v };
+        if (t.v in FUNCS) {
+          if (!isOp(next(), "(")) throw new Error(`Write ${t.v}(...) with parentheses.`);
+          const a = expr();
+          if (!isOp(next(), ")")) throw new Error("A closing parenthesis is missing.");
+          return { t: "fn", f: t.v, a };
+        }
+        throw new Error(`Unknown name "${t.v}". Use x as the variable.`);
+      }
+      throw new Error(`Unexpected "${t.v}".`);
+    }
+
+    const root = expr();
+    if (pos < toks.length) throw new Error(`Unexpected "${toks[pos].v}".`);
+    return root;
+  }
+
+  function isExactTree(n) {
+    switch (n.t) {
+      case "num": return !n.v.includes(".");
+      case "x": return true;
+      case "neg": return isExactTree(n.a);
+      case "bin": return n.op !== "/" && isExactTree(n.a) && isExactTree(n.b);
+      default: return false;
+    }
+  }
+
+  // ------------------------------------------- exact modular arithmetic ---
+  // p is at most ~105,000, so every product of two remainders stays far below 2^53
+  // and plain JS numbers are exact.
+  function powmod(b, e, m) {
+    if (m === 1) return 0;
+    let r = 1;
+    b %= m;
+    while (e > 0) {
+      if (e % 2 === 1) r = (r * b) % m;
+      b = (b * b) % m;
+      e = Math.floor(e / 2);
+    }
+    return r;
+  }
+  function modinv(a, m) {
+    let [r0, r1] = [a % m, m];
+    let [s0, s1] = [1, 0];
+    while (r1 !== 0) {
+      const q = Math.floor(r0 / r1);
+      [r0, r1] = [r1, r0 - q * r1];
+      [s0, s1] = [s1, s0 - q * s1];
+    }
+    if (r0 !== 1) return null;
+    return ((s0 % m) + m) % m;
+  }
+  function numMod(n, m) {
+    let v = n.cache.get(m);
+    if (v === undefined) {
+      v = Number(BigInt(n.v) % BigInt(m));
+      n.cache.set(m, v);
+    }
+    return v;
+  }
+
+  // The true integer value of a subtree, or null once it leaves the safe range.
+  function exactVal(n, x) {
+    switch (n.t) {
+      case "num": { const v = Number(n.v); return Number.isSafeInteger(v) ? v : null; }
+      case "x": return x;
+      case "neg": { const a = exactVal(n.a, x); return a === null ? null : -a; }
+      case "bin": {
+        const a = exactVal(n.a, x);
+        if (a === null) return null;
+        const b = exactVal(n.b, x);
+        if (b === null) return null;
+        let v;
+        if (n.op === "+") v = a + b;
+        else if (n.op === "-") v = a - b;
+        else if (n.op === "*") v = a * b;
+        else {
+          if (b < 0) return null;
+          if (b === 0) return 1;
+          if (a === 0 || a === 1) return a;
+          if (a === -1) return b % 2 ? -1 : 1;
+          v = 1;
+          for (let i = 0; i < b; i++) {
+            v *= a;
+            if (!Number.isSafeInteger(v)) return null;
+          }
+        }
+        return Number.isSafeInteger(v) ? v : null;
+      }
+    }
+    return null;
+  }
+
+  class TooBig extends Error {}
+
+  // f(x) mod m, computed exactly by reducing at every step.
+  function residue(n, x, m, mIsPrime) {
+    switch (n.t) {
+      case "num": return numMod(n, m);
+      case "x": return ((x % m) + m) % m;
+      case "neg": return (m - residue(n.a, x, m, mIsPrime)) % m;
+      case "bin": {
+        if (n.op === "^") {
+          const base = residue(n.a, x, m, mIsPrime);
+          const e = exactVal(n.b, x);
+          if (e !== null) {
+            if (e >= 0) return powmod(base, e, m);
+            const inv = modinv(base, m);
+            return inv === null ? NaN : powmod(inv, -e, m);
+          }
+          if (base === 0) return 0;
+          // Fermat: for prime m and base not 0, base^e only depends on e mod (m - 1).
+          if (mIsPrime) return powmod(base, residue(n.b, x, m - 1, false), m);
+          throw new TooBig();
+        }
+        const a = residue(n.a, x, m, mIsPrime);
+        const b = residue(n.b, x, m, mIsPrime);
+        if (n.op === "+") return (a + b) % m;
+        if (n.op === "-") return (a - b + m) % m;
+        return (a * b) % m;
+      }
+    }
+    return NaN;
+  }
+
+  // -------------------------------------------------------- floating point ---
+  function floatVal(n, x) {
+    switch (n.t) {
+      case "num": return Number(n.v);
+      case "x": return x;
+      case "const": return CONSTS[n.v];
+      case "neg": return -floatVal(n.a, x);
+      case "fn": return FUNCS[n.f](floatVal(n.a, x));
+      case "bin": {
+        const a = floatVal(n.a, x), b = floatVal(n.b, x);
+        if (n.op === "+") return a + b;
+        if (n.op === "-") return a - b;
+        if (n.op === "*") return a * b;
+        if (n.op === "/") return a / b;
+        return Math.pow(a, b);
+      }
+    }
+    return NaN;
+  }
+
+  // ------------------------------------------------------------- state ---
+  const PRESETS = ["x", "x^2", "x^3", "x^2 + x + 41", "2^x", "3^x", "x^x", "e^x"];
+  const $ = (id) => document.getElementById(id);
+  const el = {
+    fn: $("fn"), fnError: $("fnError"), modePill: $("modePill"), presets: $("presets"),
+    slider: $("primeSlider"), pReadout: $("pReadout"), idxReadout: $("idxReadout"),
+    prev: $("prevP"), next: $("nextP"), play: $("play"),
+    connect: $("connect"), smooth: $("smooth"), smoothNote: $("smoothNote"),
+    statRepeat: $("statRepeat"), statRepeatSub: $("statRepeatSub"),
+    canvas: $("plot"), tip: $("tip"), chartTitle: $("chartTitle"), floatNote: $("floatNote"),
+    statHit: $("statHit"), statHitSub: $("statHitSub"),
+    statClean: $("statClean"), statCleanSub: $("statCleanSub"),
+    statPoints: $("statPoints"), statPointsSub: $("statPointsSub"),
+  };
+
+  const state = {
+    src: "x^2",
+    tree: parse("x^2"),
+    exact: true,
+    index: 5,
+    connect: true,
+    smooth: false,
+    data: null,
+    hover: null,
+    timer: null,
+  };
+
+  el.slider.max = String(PRIMES.length - 1);
+
+  PRESETS.forEach((p) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip";
+    b.textContent = p;
+    b.addEventListener("click", () => { el.fn.value = p; setFunction(p); });
+    el.presets.appendChild(b);
+  });
+
+  function syncPresetChips() {
+    const norm = (s) => s.replace(/\s+/g, "");
+    for (const b of el.presets.children) {
+      b.setAttribute("aria-pressed", String(norm(b.textContent) === norm(state.src)));
+    }
+  }
+
+  function setFunction(src) {
+    try {
+      const tree = parse(src);
+      state.src = src;
+      state.tree = tree;
+      state.exact = isExactTree(tree);
+      el.fnError.textContent = "";
+      recompute();
+    } catch (err) {
+      el.fnError.textContent = err.message;
+    }
+    syncPresetChips();
+  }
+
+  // ----------------------------------------------------------- compute ---
+  const SAFE = 2 ** 53;
+
+  function recompute() {
+    const p = PRIMES[state.index];
+    const N = p + 1; // x = 0, 1, ..., p
+    const ys = new Float64Array(N);
+    const faint = state.exact ? null : new Uint8Array(N);
+    const seen = state.exact ? new Set() : null;
+    let firstWrap = null;
+    let warning = "";
+
+    for (let x = 0; x < N; x++) {
+      let y;
+      if (state.exact) {
+        try {
+          y = residue(state.tree, x, p, true);
+        } catch (e) {
+          y = NaN;
+          if (e instanceof TooBig) warning = "Some exponents were too large to reduce, so those points are skipped.";
+          else throw e;
+        }
+        if (!Number.isNaN(y)) seen.add(y);
+        if (firstWrap === null) {
+          const v = exactVal(state.tree, x);
+          if (v === null || v < 0 || v >= p) firstWrap = x;
+        }
+      } else {
+        const v = floatVal(state.tree, x);
+        if (!Number.isFinite(v)) {
+          y = NaN;
+        } else {
+          y = ((v % p) + p) % p;
+          if (Math.abs(v) >= SAFE) faint[x] = 1;
+        }
+        if (firstWrap === null && !(Number.isFinite(v) && v >= 0 && v < p)) firstWrap = x;
+      }
+      ys[x] = y;
+    }
+
+    // Shortest period T that shows at least two full copies inside the window
+    let period = null;
+    if (state.exact) {
+      for (let T = 1; T <= Math.floor(N / 2) && period === null; T++) {
+        let ok = true;
+        for (let x = 0; x + T < N; x++) {
+          const a = ys[x], b = ys[x + T];
+          if (a !== b && !(Number.isNaN(a) && Number.isNaN(b))) { ok = false; break; }
+        }
+        if (ok) period = T;
+      }
+    }
+
+    // Smooth curve: sample real x between the integers with floating point
+    let curve = null;
+    if (state.smooth) {
+      const S = Math.min(20000, Math.max(2000, 8 * N));
+      const cx = new Float64Array(S + 1), cy = new Float64Array(S + 1), cf = new Uint8Array(S + 1);
+      let prevV = NaN, tooFast = false;
+      for (let i = 0; i <= S; i++) {
+        const x = (i / S) * (N - 1);
+        const v = floatVal(state.tree, x);
+        cx[i] = x;
+        if (!Number.isFinite(v)) { cy[i] = NaN; prevV = NaN; continue; }
+        // If f moved by more than half of p between two samples, the curve wraps
+        // faster than we can sample it; drawing it would just be aliasing.
+        if (i > 0 && Number.isFinite(prevV) && Math.abs(v - prevV) > p / 2) { cy[i] = NaN; tooFast = true; prevV = v; continue; }
+        prevV = v;
+        cy[i] = ((v % p) + p) % p;
+        if (Math.abs(v) >= SAFE) cf[i] = 1;
+      }
+      curve = { cx, cy, cf, S, tooFast };
+    }
+
+    state.data = { p, N, ys, faint, curve };
+    if (state.hover !== null && state.hover >= N) state.hover = null;
+
+    // Readouts
+    el.slider.value = String(state.index);
+    el.pReadout.textContent = `p = ${p.toLocaleString()}`;
+    el.idxReadout.textContent = `prime index ${state.index.toLocaleString()}`;
+    el.chartTitle.textContent = `${state.src.trim()}  mod ${p.toLocaleString()}`;
+    el.modePill.textContent = state.exact ? "exact" : "floating point";
+    el.modePill.classList.toggle("exact", state.exact);
+    el.floatNote.hidden = state.exact || !faint.some((f) => f);
+    el.smoothNote.hidden = !(curve && curve.tooFast);
+
+    if (state.exact) {
+      el.statHit.textContent = `${seen.size.toLocaleString()} of ${p.toLocaleString()}`;
+      el.statHitSub.textContent = warning || "distinct remainders in this window";
+    } else {
+      el.statHit.textContent = "—";
+      el.statHitSub.textContent = "only counted for exact formulas";
+    }
+
+    if (firstWrap === null) {
+      el.statClean.textContent = "whole window";
+      el.statCleanSub.textContent = "every f(x) here is already below p, so the plot is just f(x)";
+    } else if (firstWrap === 0) {
+      el.statClean.textContent = "never";
+      el.statCleanSub.textContent = "f(0) is already outside 0 to p − 1";
+    } else {
+      el.statClean.textContent = `x = ${(firstWrap - 1).toLocaleString()}`;
+      el.statCleanSub.textContent = `f(x) first passes p at x = ${firstWrap.toLocaleString()}`;
+    }
+
+    if (!state.exact) {
+      el.statRepeat.textContent = "—";
+      el.statRepeatSub.textContent = "only checked for exact formulas";
+    } else if (period === null) {
+      el.statRepeat.textContent = "—";
+      el.statRepeatSub.textContent = "no repeat that fits twice inside 0 to p";
+    } else {
+      el.statRepeat.textContent = `${period.toLocaleString()} step${period === 1 ? "" : "s"}`;
+      const copies = Math.floor((N - 1) / period);
+      el.statRepeatSub.textContent = `${copies.toLocaleString()} full copies of the same pattern`;
+    }
+
+    el.statPoints.textContent = N.toLocaleString();
+    el.statPointsSub.textContent = `x = 0 to ${(N - 1).toLocaleString()}`;
+
+    draw();
+  }
+
+  // -------------------------------------------------------------- draw ---
+  const ctx = el.canvas.getContext("2d");
+  let layout = null;
+
+  function niceStep(span, target) {
+    const raw = span / Math.max(1, target);
+    const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const norm = raw / mag;
+    const step = (norm < 1.5 ? 1 : norm < 3 ? 2 : norm < 7 ? 5 : 10) * mag;
+    return Math.max(1, step);
+  }
+
+  function color(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  function fmt(y) {
+    return Number.isInteger(y) ? y.toLocaleString() : y.toFixed(4);
+  }
+
+  function draw() {
+    const d = state.data;
+    if (!d) return;
+    const dpr = window.devicePixelRatio || 1;
+    const W = el.canvas.clientWidth, H = el.canvas.clientHeight;
+    if (!W || !H) return;
+    el.canvas.width = Math.round(W * dpr);
+    el.canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const c = {
+      surface: color("--surface"), grid: color("--grid"), line: color("--line"),
+      muted: color("--muted"), accent: color("--accent"), faint: color("--faint-point"),
+      fg: color("--fg"), mono: color("--font-mono"),
+    };
+
+    ctx.fillStyle = c.surface;
+    ctx.fillRect(0, 0, W, H);
+
+    const yMax = Math.max(1, d.p - 1);
+    const xMaxV = Math.max(1, d.N - 1);
+    ctx.font = `11px ${c.mono}`;
+    const L = Math.max(34, ctx.measureText(yMax.toLocaleString()).width + 16);
+    const R = 14, T = 10, B = 30;
+    const pw = W - L - R, ph = H - T - B;
+    const inset = 6;
+    const sx = (x) => L + (x / xMaxV) * pw;
+    const sy = (y) => T + ph - inset - (y / yMax) * (ph - 2 * inset);
+    layout = { L, pw, xMaxV, sx, sy, T, ph };
+
+    // Grid and ticks
+    ctx.lineWidth = 1;
+    ctx.fillStyle = c.muted;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "right";
+    const yStep = niceStep(yMax, Math.max(2, Math.floor(ph / 44)));
+    for (let v = 0; v <= yMax + 1e-9; v += yStep) {
+      const y = Math.round(sy(v)) + 0.5;
+      ctx.strokeStyle = c.grid;
+      ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(L + pw, y); ctx.stroke();
+      ctx.fillText(v.toLocaleString(), L - 8, y);
+    }
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    const xStep = niceStep(xMaxV, Math.max(2, Math.floor(pw / 80)));
+    for (let v = 0; v <= xMaxV + 1e-9; v += xStep) {
+      const x = Math.round(sx(v)) + 0.5;
+      ctx.strokeStyle = c.grid;
+      ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, T + ph); ctx.stroke();
+      ctx.fillText(v.toLocaleString(), x, T + ph + 8);
+    }
+    ctx.strokeStyle = c.line;
+    ctx.beginPath(); ctx.moveTo(L, T + ph + 0.5); ctx.lineTo(L + pw, T + ph + 0.5); ctx.stroke();
+
+    // Smooth curve between integers (breaks at each wrap so no vertical lines are drawn)
+    if (d.curve) {
+      const { cx, cy, cf, S } = d.curve;
+      ctx.lineWidth = 1.25;
+      for (let pass = 0; pass < 2; pass++) {
+        ctx.strokeStyle = pass === 0 ? c.faint : c.accent;
+        ctx.globalAlpha = pass === 0 ? 1 : 0.8;
+        ctx.beginPath();
+        let pen = false;
+        for (let i = 0; i <= S; i++) {
+          const y = cy[i];
+          const mine = (pass === 0) === (cf[i] === 1);
+          if (Number.isNaN(y) || !mine || (pen && Math.abs(y - cy[i - 1]) > d.p / 2)) {
+            pen = false;
+            if (Number.isNaN(y) || !mine) continue;
+          }
+          if (pen) ctx.lineTo(sx(cx[i]), sy(y)); else { ctx.moveTo(sx(cx[i]), sy(y)); pen = true; }
+        }
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Connecting line
+    const n = d.N;
+    if (state.connect && n <= 4000) {
+      ctx.strokeStyle = c.accent;
+      ctx.globalAlpha = n <= 400 ? 0.55 : 0.3;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      let pen = false;
+      for (let x = 0; x < n; x++) {
+        const y = d.ys[x];
+        if (Number.isNaN(y)) { pen = false; continue; }
+        if (pen) ctx.lineTo(sx(x), sy(y)); else { ctx.moveTo(sx(x), sy(y)); pen = true; }
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    // Points
+    const r = n <= 150 ? 3 : n <= 800 ? 2 : n <= 5000 ? 1.4 : 0.9;
+    const asRects = n > 5000;
+    for (let pass = 0; pass < 2; pass++) {
+      ctx.fillStyle = pass === 0 ? c.faint : c.accent;
+      if (!asRects) ctx.beginPath();
+      for (let x = 0; x < n; x++) {
+        const y = d.ys[x];
+        if (Number.isNaN(y)) continue;
+        const isFaint = d.faint ? d.faint[x] === 1 : false;
+        if ((pass === 0) !== isFaint) continue;
+        const px = sx(x), py = sy(y);
+        if (asRects) ctx.fillRect(px - r, py - r, r * 2, r * 2);
+        else { ctx.moveTo(px + r, py); ctx.arc(px, py, r, 0, Math.PI * 2); }
+      }
+      if (!asRects) ctx.fill();
+    }
+
+    // Hover
+    if (state.hover !== null && !Number.isNaN(d.ys[state.hover])) {
+      const hx = sx(state.hover), hy = sy(d.ys[state.hover]);
+      ctx.strokeStyle = c.muted;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(Math.round(hx) + 0.5, T); ctx.lineTo(Math.round(hx) + 0.5, T + ph); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = c.surface;
+      ctx.strokeStyle = c.accent;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(hx, hy, Math.max(4.5, r + 2.5), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+  }
+
+  function updateTip() {
+    const d = state.data;
+    if (state.hover === null || !layout || Number.isNaN(d.ys[state.hover])) { el.tip.hidden = true; return; }
+    const x = state.hover, y = d.ys[x];
+    const lines = [`x = ${x.toLocaleString()}`, `f(x) mod ${d.p.toLocaleString()} = ${fmt(y)}`];
+    if (d.faint && d.faint[x]) lines.push("beyond float precision");
+    el.tip.innerHTML = lines.map((s) => `<div>${s}</div>`).join("");
+    el.tip.hidden = false;
+    const wrapW = el.canvas.clientWidth;
+    const px = layout.sx(x), py = layout.sy(y);
+    const half = el.tip.offsetWidth / 2;
+    el.tip.style.left = `${Math.min(Math.max(px, half + 4), wrapW - half - 4)}px`;
+    el.tip.style.top = `${Math.max(py, el.tip.offsetHeight + 16)}px`;
+  }
+
+  el.canvas.addEventListener("pointermove", (e) => {
+    if (!layout || !state.data) return;
+    const rect = el.canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    if (mx < layout.L - 10 || mx > layout.L + layout.pw + 10) { state.hover = null; draw(); updateTip(); return; }
+    const x = Math.round(((mx - layout.L) / layout.pw) * layout.xMaxV);
+    state.hover = Math.min(Math.max(x, 0), state.data.N - 1);
+    draw();
+    updateTip();
+  });
+  el.canvas.addEventListener("pointerleave", () => { state.hover = null; draw(); updateTip(); });
+
+  // ---------------------------------------------------------- controls ---
+  function setIndex(i) {
+    state.index = Math.min(Math.max(i, 0), PRIMES.length - 1);
+    recompute();
+    updateTip();
+  }
+  function stopPlay() {
+    if (state.timer) clearInterval(state.timer);
+    state.timer = null;
+    el.play.setAttribute("aria-pressed", "false");
+    el.play.textContent = "Play";
+  }
+
+  el.fn.addEventListener("input", () => setFunction(el.fn.value));
+  el.slider.addEventListener("input", () => { stopPlay(); setIndex(Number(el.slider.value)); });
+  el.prev.addEventListener("click", () => { stopPlay(); setIndex(state.index - 1); });
+  el.next.addEventListener("click", () => { stopPlay(); setIndex(state.index + 1); });
+  el.play.addEventListener("click", () => {
+    if (state.timer) { stopPlay(); return; }
+    el.play.setAttribute("aria-pressed", "true");
+    el.play.textContent = "Pause";
+    state.timer = setInterval(() => {
+      if (state.index >= PRIMES.length - 1) { stopPlay(); return; }
+      setIndex(state.index + 1);
+    }, 160);
+  });
+  el.connect.addEventListener("change", () => { state.connect = el.connect.checked; draw(); });
+  el.smooth.addEventListener("change", () => { state.smooth = el.smooth.checked; recompute(); updateTip(); });
+
+  // Redraw on resize and on theme changes
+  new ResizeObserver(() => { draw(); updateTip(); }).observe(el.canvas);
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
+  new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+
+  syncPresetChips();
+  recompute();
+})();
+</script>
+</body>
+</html>
