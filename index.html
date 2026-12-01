@@ -302,6 +302,40 @@ figure.chart {
 }
 .stat .sub { color: var(--muted); font-size: 0.85rem; }
 
+.chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  padding: 0 6px;
+}
+.chart-head .chart-title { padding: 0; }
+.range { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.range-label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  font-weight: 600;
+}
+.chart-sub {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 0;
+  padding: 0 6px 4px;
+  max-width: 85ch;
+}
+#cyclePlot {
+  display: block;
+  width: 100%;
+  height: clamp(240px, 32vw, 340px);
+  touch-action: pan-y;
+  cursor: pointer;
+}
+.cycle-empty { padding: 4px 6px 12px; color: var(--muted); font-size: 0.9rem; max-width: 75ch; }
+.cycle-empty p { margin: 0 0 10px; }
+
 .help {
   color: var(--muted);
   font-size: 0.85rem;
@@ -405,6 +439,28 @@ img { max-width: 100%; }
     </div>
   </section>
 
+  <figure class="chart" id="cycleFigure">
+    <div class="chart-head">
+      <p class="chart-title" id="cycleTitle">Cycle length, prime by prime</p>
+      <div class="range" id="cycleRange" role="group" aria-label="Primes shown">
+        <span class="range-label">p up to</span>
+        <button class="chip" type="button" data-range="1000">1,000</button>
+        <button class="chip" type="button" data-range="10000">10,000</button>
+        <button class="chip" type="button" data-range="105000">105,000</button>
+      </div>
+    </div>
+    <p class="chart-sub" id="cycleSub"></p>
+    <div class="plot-wrap" id="cycleWrap">
+      <canvas id="cyclePlot" aria-label="Cycle length of a^x mod p for every prime p"></canvas>
+      <div class="tip" id="cycleTip" hidden></div>
+    </div>
+    <div class="cycle-empty" id="cycleEmpty" hidden>
+      <p>This chart is for exponentials a<sup>x</sup> with a whole-number base, like 2^x or 3^x. Their cycle length changes from prime to prime, and that is what makes some primes look orderly and others look like noise.</p>
+      <p>For polynomials like x^2, f(x + p) and f(x) are always equal mod p, so the cycle is p itself for every prime (or 1 if f is constant mod p). There is nothing to compare across primes.</p>
+      <button class="chip" type="button" id="cycleTry">Show it for 2^x</button>
+    </div>
+  </figure>
+
   <p class="help">
     Write <code>x</code>, numbers, <code>+ - * / ^</code> (or <code>**</code>), and parentheses. <code>2x</code> means 2&middot;x.
     Also available: <code>e</code>, <code>pi</code>, <code>sin cos tan exp ln sqrt abs floor</code>.
@@ -420,17 +476,27 @@ img { max-width: 100%; }
 (() => {
   // ------------------------------------------------------------ primes ---
   const PRIME_LIMIT = 105000;
+  // SPF[n] = smallest prime factor of n, used to factor p - 1 for cycle lengths.
+  const SPF = new Int32Array(PRIME_LIMIT + 1);
   const PRIMES = (() => {
-    const sieve = new Uint8Array(PRIME_LIMIT + 1);
     const out = [];
     for (let i = 2; i <= PRIME_LIMIT; i++) {
-      if (!sieve[i]) {
+      if (!SPF[i]) {
         out.push(i);
-        for (let j = i * i; j <= PRIME_LIMIT; j += i) sieve[j] = 1;
+        for (let j = i; j <= PRIME_LIMIT; j += i) if (!SPF[j]) SPF[j] = i;
       }
     }
     return out;
   })();
+  // Index of the first prime greater than v.
+  function primesUpTo(v) {
+    let lo = 0, hi = PRIMES.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (PRIMES[mid] <= v) lo = mid + 1; else hi = mid;
+    }
+    return lo;
+  }
 
   // ------------------------------------------------------------ parser ---
   const FUNCS = {
@@ -674,6 +740,9 @@ img { max-width: 100%; }
     statHit: $("statHit"), statHitSub: $("statHitSub"),
     statClean: $("statClean"), statCleanSub: $("statCleanSub"),
     statPoints: $("statPoints"), statPointsSub: $("statPointsSub"),
+    cycleCanvas: $("cyclePlot"), cycleTip: $("cycleTip"), cycleTitle: $("cycleTitle"),
+    cycleSub: $("cycleSub"), cycleWrap: $("cycleWrap"), cycleEmpty: $("cycleEmpty"),
+    cycleRange: $("cycleRange"), cycleTry: $("cycleTry"),
   };
 
   const state = {
@@ -686,7 +755,54 @@ img { max-width: 100%; }
     data: null,
     hover: null,
     timer: null,
+    expBase: null,      // a, when f(x) = a^x with a whole-number a (BigInt); else null
+    cycleRange: 1000,   // largest p shown in the cycle chart
+    cycleHover: null,   // prime index under the pointer in the cycle chart
   };
+
+  // ------------------------------------------------------ cycle lengths ---
+  // For f(x) = a^x, the values a^x mod p repeat with period ord_p(a), the
+  // multiplicative order of a. It always divides p - 1, so it is found by
+  // starting from p - 1 and dividing out each prime factor q while a^(t/q) is still 1.
+  function expBaseOf(n) {
+    if (n.t !== "bin" || n.op !== "^" || n.b.t !== "x") return null;
+    let b = n.a, sign = 1n;
+    if (b.t === "neg") { sign = -1n; b = b.a; }
+    if (b.t !== "num" || b.v.includes(".")) return null;
+    return sign * BigInt(b.v);
+  }
+
+  function orderMod(a, p) {
+    let t = p - 1, n = p - 1;
+    while (n > 1) {
+      const q = SPF[n];
+      while (n % q === 0) n /= q;
+      while (t % q === 0 && powmod(a, t / q, p) === 1) t /= q;
+    }
+    return t;
+  }
+
+  // ords[i] = cycle length of a^x mod PRIMES[i], or 0 when p divides a (then a^x mod p is 0 for x >= 1).
+  let ordCache = { key: null, ords: null };
+  function ordersFor(base) {
+    const key = base.toString();
+    if (ordCache.key === key) return ordCache.ords;
+    const ords = new Int32Array(PRIMES.length);
+    const MAXS = BigInt(Number.MAX_SAFE_INTEGER);
+    const small = base <= MAXS && base >= -MAXS;
+    const bn = small ? Number(base) : 0;
+    for (let i = 0; i < PRIMES.length; i++) {
+      const p = PRIMES[i];
+      const r = small ? ((bn % p) + p) % p : Number(((base % BigInt(p)) + BigInt(p)) % BigInt(p));
+      ords[i] = r === 0 ? 0 : orderMod(r, p);
+    }
+    ordCache = { key, ords };
+    return ords;
+  }
+
+  function baseLabel(a) {
+    return a < 0n ? `(${a})` : a.toString();
+  }
 
   el.slider.max = String(PRIMES.length - 1);
 
@@ -712,6 +828,8 @@ img { max-width: 100%; }
       state.src = src;
       state.tree = tree;
       state.exact = isExactTree(tree);
+      state.expBase = expBaseOf(tree);
+      state.cycleHover = null;
       el.fnError.textContent = "";
       recompute();
     } catch (err) {
@@ -762,7 +880,7 @@ img { max-width: 100%; }
 
     // Shortest period T that shows at least two full copies inside the window
     let period = null;
-    if (state.exact) {
+    if (state.exact && state.expBase === null) {
       for (let T = 1; T <= Math.floor(N / 2) && period === null; T++) {
         let ok = true;
         for (let x = 0; x + T < N; x++) {
@@ -826,7 +944,20 @@ img { max-width: 100%; }
       el.statCleanSub.textContent = `f(x) first passes p at x = ${firstWrap.toLocaleString()}`;
     }
 
-    if (!state.exact) {
+    if (state.expBase !== null) {
+      // a^x: use the exact cycle length, even when it is too long to show twice in the window
+      const T = ordersFor(state.expBase)[state.index];
+      const a = baseLabel(state.expBase);
+      if (!T) {
+        el.statRepeat.textContent = "—";
+        el.statRepeatSub.textContent = `${p.toLocaleString()} divides ${a}, so ${a}^x mod p is 0 from x = 1 on`;
+      } else {
+        el.statRepeat.textContent = `${T.toLocaleString()} step${T === 1 ? "" : "s"}`;
+        el.statRepeatSub.textContent = T === p - 1
+          ? `all p − 1 nonzero values: ${a} is a primitive root mod ${p.toLocaleString()}`
+          : `the cycle fits ${((p - 1) / T).toLocaleString()} times into p − 1`;
+      }
+    } else if (!state.exact) {
       el.statRepeat.textContent = "—";
       el.statRepeatSub.textContent = "only checked for exact formulas";
     } else if (period === null) {
@@ -842,6 +973,8 @@ img { max-width: 100%; }
     el.statPointsSub.textContent = `x = 0 to ${(N - 1).toLocaleString()}`;
 
     draw();
+    drawCycle();
+    updateCycleTip();
   }
 
   // -------------------------------------------------------------- draw ---
@@ -1030,9 +1163,212 @@ img { max-width: 100%; }
   });
   el.canvas.addEventListener("pointerleave", () => { state.hover = null; draw(); updateTip(); });
 
+  // ------------------------------------------------- cycle-length chart ---
+  // One dot per prime p, at height (p - 1) / cycle length on a log scale.
+  const CYCLE_RANGES = [1000, 10000, PRIME_LIMIT];
+  const cctx = el.cycleCanvas.getContext("2d");
+  let cycleLayout = null;
+
+  function drawCycle() {
+    const base = state.expBase;
+    const show = base !== null;
+    el.cycleWrap.hidden = !show;
+    el.cycleSub.hidden = !show;
+    el.cycleRange.hidden = !show;
+    el.cycleEmpty.hidden = show;
+    if (!show) {
+      el.cycleTitle.textContent = "Cycle length, prime by prime";
+      cycleLayout = null;
+      return;
+    }
+    const a = baseLabel(base);
+    el.cycleTitle.textContent = `Cycle length of ${a}^x mod p, prime by prime`;
+    el.cycleSub.textContent =
+      `One dot per prime. The cycle length of ${a}^x mod p always divides p − 1, so the height (p − 1) ÷ cycle is a whole number. ` +
+      `1 means the cycle runs through all p − 1 nonzero values; tall dots are primes with a short cycle, which you see as a repeating pattern. ` +
+      `Log scale. Click a dot to jump to that prime.`;
+    for (const b of el.cycleRange.querySelectorAll("button")) {
+      b.setAttribute("aria-pressed", String(Number(b.dataset.range) === state.cycleRange));
+    }
+
+    const ords = ordersFor(base);
+    const dpr = window.devicePixelRatio || 1;
+    const W = el.cycleCanvas.clientWidth, H = el.cycleCanvas.clientHeight;
+    if (!W || !H) return;
+    el.cycleCanvas.width = Math.round(W * dpr);
+    el.cycleCanvas.height = Math.round(H * dpr);
+    const ctx = cctx;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const c = {
+      surface: color("--surface"), grid: color("--grid"), line: color("--line"),
+      muted: color("--muted"), accent: color("--accent"), fg: color("--fg"), mono: color("--font-mono"),
+    };
+    ctx.fillStyle = c.surface;
+    ctx.fillRect(0, 0, W, H);
+
+    const maxP = state.cycleRange;
+    const n = primesUpTo(maxP);
+    let kMax = 1;
+    for (let i = 0; i < n; i++) if (ords[i]) kMax = Math.max(kMax, (PRIMES[i] - 1) / ords[i]);
+    const kTop = Math.max(10, kMax) * 1.3;
+
+    ctx.font = `11px ${c.mono}`;
+    const L = Math.max(34, ctx.measureText(Math.round(kTop).toLocaleString()).width + 16) + 22;
+    const R = 26, T = 10, B = 50;
+    const pw = W - L - R, ph = H - T - B;
+    const inset = 6;
+    const sx = (p) => L + (p / maxP) * pw;
+    const lTop = Math.log(kTop);
+    const sy = (k) => T + ph - inset - (Math.log(k) / lTop) * (ph - 2 * inset);
+
+    // y ticks: 1, 2, 5, 10, 20, 50, ... (just powers of ten when space is tight)
+    let ticks = [];
+    for (let d = 1; d <= kTop; d *= 10) for (const m of [1, 2, 5]) if (d * m <= kTop) ticks.push(d * m);
+    if (ticks.length > ph / 24) ticks = ticks.filter((t) => String(t)[0] === "1");
+    ctx.lineWidth = 1;
+    ctx.fillStyle = c.muted;
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (const v of ticks) {
+      const y = Math.round(sy(v)) + 0.5;
+      ctx.strokeStyle = c.grid;
+      ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(L + pw, y); ctx.stroke();
+      ctx.fillText(v.toLocaleString(), L - 8, y);
+    }
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    const xStep = niceStep(maxP, Math.max(2, Math.floor(pw / 80)));
+    for (let v = 0; v <= maxP + 1e-9; v += xStep) {
+      const x = Math.round(sx(v)) + 0.5;
+      ctx.strokeStyle = c.grid;
+      ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, T + ph); ctx.stroke();
+      ctx.fillText(v.toLocaleString(), x, T + ph + 8);
+    }
+    ctx.strokeStyle = c.line;
+    ctx.beginPath(); ctx.moveTo(L, T + ph + 0.5); ctx.lineTo(L + pw, T + ph + 0.5); ctx.stroke();
+
+    ctx.fillStyle = c.fg;
+    ctx.font = `600 13px ${c.mono}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillText("prime p", L + pw / 2, H - 4);
+    ctx.save();
+    ctx.translate(12, T + ph / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.textBaseline = "middle";
+    ctx.fillText("(p − 1) ÷ cycle", 0, 0);
+    ctx.restore();
+
+    // Current prime: dashed guide line
+    const cur = state.index;
+    if (PRIMES[cur] <= maxP) {
+      const x = Math.round(sx(PRIMES[cur])) + 0.5;
+      ctx.strokeStyle = c.muted;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, T + ph); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Dots
+    const r = n <= 200 ? 3 : n <= 1500 ? 2 : 1.3;
+    ctx.fillStyle = c.accent;
+    if (n > 1500) {
+      for (let i = 0; i < n; i++) {
+        if (!ords[i]) continue;
+        ctx.fillRect(sx(PRIMES[i]) - r, sy((PRIMES[i] - 1) / ords[i]) - r, 2 * r, 2 * r);
+      }
+    } else {
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        if (!ords[i]) continue;
+        const px = sx(PRIMES[i]), py = sy((PRIMES[i] - 1) / ords[i]);
+        ctx.moveTo(px + r, py);
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+      }
+      ctx.fill();
+    }
+
+    // Rings: current prime in ink, hovered prime in accent
+    const ring = (i, stroke) => {
+      if (i === null || i >= n || !ords[i]) return;
+      ctx.fillStyle = c.surface;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sx(PRIMES[i]), sy((PRIMES[i] - 1) / ords[i]), Math.max(4.5, r + 2.5), 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    };
+    ring(cur, c.fg);
+    if (state.cycleHover !== cur) ring(state.cycleHover, c.accent);
+
+    cycleLayout = { L, pw, sx, sy, n, ords, maxP };
+  }
+
+  function cycleHit(e) {
+    if (!cycleLayout) return null;
+    const rect = el.cycleCanvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const { L, pw, sx, sy, n, ords, maxP } = cycleLayout;
+    const lo = ((mx - 14 - L) / pw) * maxP, hi = ((mx + 14 - L) / pw) * maxP;
+    let best = null, bd = Infinity;
+    for (let i = primesUpTo(lo); i < n && PRIMES[i] <= hi; i++) {
+      if (!ords[i]) continue;
+      const dx = sx(PRIMES[i]) - mx, dy = sy((PRIMES[i] - 1) / ords[i]) - my;
+      const d = dx * dx + dy * dy;
+      if (d < bd) { bd = d; best = i; }
+    }
+    return bd <= 14 * 14 ? best : null;
+  }
+
+  function updateCycleTip() {
+    const i = state.cycleHover;
+    if (i === null || !cycleLayout || i >= cycleLayout.n || !cycleLayout.ords[i]) { el.cycleTip.hidden = true; return; }
+    const p = PRIMES[i], T = cycleLayout.ords[i], k = (p - 1) / T;
+    const a = baseLabel(state.expBase);
+    const lines = [`p = ${p.toLocaleString()}`, `cycle length = ${T.toLocaleString()}`, `(p − 1) ÷ ${T.toLocaleString()} = ${k.toLocaleString()}`];
+    if (k === 1) lines.push(`${a} is a primitive root`);
+    el.cycleTip.innerHTML = lines.map((s) => `<div>${s}</div>`).join("");
+    el.cycleTip.hidden = false;
+    const wrapW = el.cycleCanvas.clientWidth;
+    const px = cycleLayout.sx(p), py = cycleLayout.sy(k);
+    const half = el.cycleTip.offsetWidth / 2;
+    el.cycleTip.style.left = `${Math.min(Math.max(px, half + 4), wrapW - half - 4)}px`;
+    el.cycleTip.style.top = `${Math.max(py, el.cycleTip.offsetHeight + 16)}px`;
+  }
+
+  el.cycleCanvas.addEventListener("pointermove", (e) => {
+    const i = cycleHit(e);
+    if (i === state.cycleHover) return;
+    state.cycleHover = i;
+    drawCycle();
+    updateCycleTip();
+  });
+  el.cycleCanvas.addEventListener("pointerleave", () => {
+    state.cycleHover = null;
+    drawCycle();
+    updateCycleTip();
+  });
+  el.cycleCanvas.addEventListener("click", (e) => {
+    const i = cycleHit(e);
+    if (i === null) return;
+    stopPlay();
+    setIndex(i);
+  });
+  for (const b of el.cycleRange.querySelectorAll("button")) {
+    b.addEventListener("click", () => {
+      state.cycleRange = Number(b.dataset.range);
+      state.cycleHover = null;
+      drawCycle();
+      updateCycleTip();
+    });
+  }
+  el.cycleTry.addEventListener("click", () => { el.fn.value = "2^x"; setFunction("2^x"); });
+
   // ---------------------------------------------------------- controls ---
   function setIndex(i) {
     state.index = Math.min(Math.max(i, 0), PRIMES.length - 1);
+    const p = PRIMES[state.index];
+    if (p > state.cycleRange) state.cycleRange = CYCLE_RANGES.find((r) => r >= p) ?? PRIME_LIMIT;
     recompute();
     updateTip();
   }
@@ -1060,10 +1396,12 @@ img { max-width: 100%; }
   el.smooth.addEventListener("change", () => { state.smooth = el.smooth.checked; recompute(); updateTip(); });
 
   // Redraw on resize and on theme changes
+  const drawAll = () => { draw(); drawCycle(); };
   new ResizeObserver(() => { draw(); updateTip(); }).observe(el.canvas);
-  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
-  new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+  new ResizeObserver(() => { drawCycle(); updateCycleTip(); }).observe(el.cycleCanvas);
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawAll);
+  new MutationObserver(drawAll).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawAll);
 
   syncPresetChips();
   recompute();

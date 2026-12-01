@@ -70,7 +70,21 @@ By Fermat's little theorem, ord_p(a) always divides p − 1. This single number 
 
 Mersenne primes (2^k − 1) and Fermat primes (2^k + 1) are the cleanest cases. The same rule works for any base. For example, 1093 divides 3^7 − 1, so `3^x mod 1093` repeats every 7 steps.
 
-The "Repeats every" stat on the page detects this automatically: it shows the shortest period that fits at least twice in the window.
+For `a^x` with a whole-number base, the "Repeats every" stat on the page shows the exact cycle length ord_p(a), even when the cycle is too long to repeat inside the window. For other exact formulas it shows the shortest period that fits at least twice in the window.
+
+### The cycle chart: every prime at once
+
+Below the main plot, the page draws one dot per prime for the current `a^x`. Each dot sits at height **(p − 1) ÷ ord_p(a)** on a log scale. It plots against p, not x, because the cycle length is one number for the whole plot at a given prime.
+
+Why (p − 1) ÷ cycle instead of 1 ÷ cycle: the cycle always divides p − 1, so this ratio is a whole number. It counts how many times the cycle fits into one lap of p − 1 steps.
+
+- Height 1 means a has the longest possible cycle (a is a primitive root). For a = 2 that is about 37% of primes, the floor of the chart.
+- Heights 2, 3, 4, … form horizontal bands.
+- The pattern primes stick up as tall dots: 127 at 18, 683 at 31, 8191 at 630.
+
+Plain 1 ÷ cycle would mostly shrink toward 0 as p grows, because typical cycles grow with p. The ratio removes that trend.
+
+Hovering a dot shows its cycle length, and clicking it jumps the slider to that prime. Cycle lengths are computed exactly, by factoring p − 1 and dividing out each prime factor q while `a^((p−1)/q) ≡ 1`. Every prime up to 105,000 is covered, in well under a second. The chart only appears for `a^x`. A polynomial f always has f(x + p) ≡ f(x), so its cycle is p for every prime and there is nothing to compare.
 
 ### Details inside each copy
 
@@ -160,14 +174,14 @@ Rough summary: the spread is about 0.65 × (the fraction of frequencies the stru
 
 ### Simpler alternatives
 
-- For exponentials, the exact "Repeats every" check on the page gives the cycle length directly. Fourier adds value for partial patterns, like 97's two copies, and for hidden structure with no exact repeat, like x^2 and the mirror rule.
+- For exponentials, the exact "Repeats every" stat and the cycle chart (section 4) give the cycle length directly. Fourier adds value for partial patterns, like 97's two copies, and for hidden structure with no exact repeat, like x^2 and the mirror rule.
 - Autocorrelation, comparing a sequence with a shifted copy of itself, would show the same information as peaks at lags instead of frequencies.
 
 ### Next steps
 
 - Add to the web page:
   - a **spectrum panel**: power vs frequency for the current p, with the period shown when hovering a spike
-  - a **landscape chart**: spread vs prime for the current function, where clicking a point jumps the slider to that prime
+  - a **spread landscape**: Fourier spread vs prime for *any* function, including polynomials, using the same click-to-jump design as the cycle chart. (Done for `a^x`: the cycle chart in section 4 plots (p − 1) ÷ cycle length.)
 - Run the scan for 3^x, x^3, x^x and 2^(2^x). Check whether x^3 separates primes by p mod 3.
 - Try the number-theory version of the Fourier transform, the exponential sum `Σ e^(2πi·k·f(x)/p)`. That is the transform Weil's bound is about, and it may be a more natural fit than an FFT of the remainders.
 
