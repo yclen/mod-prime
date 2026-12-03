@@ -101,6 +101,32 @@ header p {
 @media (max-width: 760px) {
   .panel { grid-template-columns: minmax(0, 1fr); }
 }
+/* The idea being plotted, across the top of the controls */
+.concept {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.concept-main {
+  font-family: var(--font-mono);
+  font-size: 1.6rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.concept-main .c-var { color: var(--accent); }
+.concept-now {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  color: var(--muted);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.concept-now span { color: var(--fg); }
 .field { display: grid; gap: 8px; min-width: 0; align-content: start; }
 .label {
   font-size: 0.72rem;
@@ -362,6 +388,11 @@ img { max-width: 100%; }
   </header>
 
   <section class="panel" aria-label="Controls">
+    <div class="concept">
+      <div class="concept-main">y = <span class="c-var">f(x)</span> mod <span class="c-var">p</span></div>
+      <div class="concept-now">plotting <span id="conceptNow">y = x^2 mod 13</span></div>
+    </div>
+
     <div class="field">
       <div class="label">
         <label for="fn">Function</label>
@@ -402,7 +433,7 @@ img { max-width: 100%; }
   </section>
 
   <figure class="chart">
-    <p class="chart-title" id="chartTitle">x^2 mod 13</p>
+    <p class="chart-title" id="chartTitle">y = x^2 mod 13</p>
     <div class="plot-wrap">
       <canvas id="plot" aria-label="Plot of f(x) mod p"></canvas>
       <div class="tip" id="tip" hidden></div>
@@ -737,6 +768,7 @@ img { max-width: 100%; }
     connect: $("connect"), smooth: $("smooth"), smoothNote: $("smoothNote"),
     statRepeat: $("statRepeat"), statRepeatSub: $("statRepeatSub"),
     canvas: $("plot"), tip: $("tip"), chartTitle: $("chartTitle"), floatNote: $("floatNote"),
+    conceptNow: $("conceptNow"),
     statHit: $("statHit"), statHitSub: $("statHitSub"),
     statClean: $("statClean"), statCleanSub: $("statCleanSub"),
     statPoints: $("statPoints"), statPointsSub: $("statPointsSub"),
@@ -919,7 +951,8 @@ img { max-width: 100%; }
     el.slider.value = String(state.index);
     el.pReadout.textContent = `p = ${p.toLocaleString()}`;
     el.idxReadout.textContent = `prime index ${state.index.toLocaleString()}`;
-    el.chartTitle.textContent = `${state.src.trim()}  mod ${p.toLocaleString()}`;
+    el.chartTitle.textContent = `y = ${state.src.trim()}  mod ${p.toLocaleString()}`;
+    el.conceptNow.textContent = `y = ${state.src.trim()} mod ${p.toLocaleString()}`;
     el.modePill.textContent = state.exact ? "exact" : "floating point";
     el.modePill.classList.toggle("exact", state.exact);
     el.floatNote.hidden = state.exact || !faint.some((f) => f);
